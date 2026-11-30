@@ -15,7 +15,7 @@ const workers = 8
 
 type Delivery struct {
 	Check     model.OrderCheck
-	Published chan struct{}
+	Published chan bool
 }
 
 type Outcome struct {
@@ -56,7 +56,7 @@ func (r *runner) checkStage(in <-chan any, out chan<- any) {
 			defer wg.Done()
 			for value := range in {
 				order := value.(model.Order)
-				out <- Delivery{Check: r.checkOrder(order), Published: make(chan struct{})}
+				out <- Delivery{Check: r.checkOrder(order), Published: make(chan bool, 1)}
 			}
 		}()
 	}
@@ -76,7 +76,9 @@ func (r *runner) reportStage(in <-chan any, _ chan<- any) {
 				if delivery.Check.Err != nil {
 					continue
 				}
-				<-delivery.Published
+				if !<-delivery.Published {
+					continue
+				}
 				outcome := Outcome{Line: confirmedLine(delivery.Check)}
 				if err := r.deps.Client.SetRisk(delivery.Check.ID, delivery.Check.Risky, delivery.Check.RiskyLines); err != nil {
 					outcome = Outcome{Line: errorLine(delivery.Check), Fail: true}
@@ -94,7 +96,7 @@ func (r *runner) reportStage(in <-chan any, _ chan<- any) {
 		var (
 			line      string
 			fail      bool
-			published chan struct{}
+			published chan bool
 		)
 		switch v := value.(type) {
 		case Delivery:
@@ -103,12 +105,14 @@ func (r *runner) reportStage(in <-chan any, _ chan<- any) {
 		case Outcome:
 			line, fail = v.Line, v.Fail
 		}
+		written := true
 		if _, err := fmt.Fprintln(r.deps.Out, line); err != nil {
+			written = false
 			fail = true
 			r.rememberFailure(err)
 		}
 		if published != nil {
-			close(published)
+			published <- written
 		}
 		if fail {
 			r.rememberFailure(fmt.Errorf("заказ не завершён успешно: %s", line))
