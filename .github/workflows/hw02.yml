@@ -1,0 +1,42 @@
+name: HW02 unit tests
+
+on:
+  push:
+    paths:
+      - "hw/02/**"
+      - ".github/workflows/hw02.yml"
+  pull_request:
+    paths:
+      - "hw/02/**"
+      - ".github/workflows/hw02.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  unit:
+    name: Unit tests (GOMAXPROCS=${{ matrix.gomaxprocs }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        gomaxprocs: [1, 4]
+    defaults:
+      run:
+        working-directory: hw/02
+    env:
+      GOMAXPROCS: ${{ matrix.gomaxprocs }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: hw/02/go.mod
+          cache: false
+      - name: Run unit tests with race detector
+        run: go test -race -count=1 -timeout=60s ./tests/unit/...
+      - name: Run go vet
+        if: ${{ !cancelled() }}
+        run: go vet ./...
