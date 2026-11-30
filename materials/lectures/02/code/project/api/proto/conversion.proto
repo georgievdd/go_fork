@@ -1,0 +1,13 @@
+syntax = "proto3";
+
+package lecture;
+
+option go_package = "example.com/lecture/project/api/gen;gen";
+
+message Conversion {
+  double amount = 1;
+  string currency = 2;
+  double rubles = 3;
+  string source = 4;
+  string date = 5;
+}
